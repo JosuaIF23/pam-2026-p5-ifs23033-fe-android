@@ -19,6 +19,7 @@ import org.delcom.pam_p5_ifs23033.network.todos.data.ResponseTodos
 import org.delcom.pam_p5_ifs23033.network.todos.data.ResponseUser
 import org.delcom.pam_p5_ifs23033.network.todos.data.ResponseUserData
 
+
 interface ITodoRepository {
 
     // ----------------------------------
@@ -73,7 +74,8 @@ interface ITodoRepository {
         search: String? = null,
         page: Int = 1,
         perPage: Int = 10,
-        filter: String? = null
+        filter: String? = null,
+        urgency: Int? = null
     ): ResponseMessage<ResponseTodos?>
 
     suspend fun getTodoStats(
@@ -106,4 +108,6 @@ interface ITodoRepository {
         authToken: String,
         todoId: String
     ): ResponseMessage<String?>
+
+
 }

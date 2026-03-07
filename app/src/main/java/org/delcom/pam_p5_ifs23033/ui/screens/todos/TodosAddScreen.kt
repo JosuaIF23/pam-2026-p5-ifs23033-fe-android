@@ -52,6 +52,12 @@ import org.delcom.pam_p5_ifs23033.ui.viewmodels.AuthUIState
 import org.delcom.pam_p5_ifs23033.ui.viewmodels.AuthViewModel
 import org.delcom.pam_p5_ifs23033.ui.viewmodels.TodoActionUIState
 import org.delcom.pam_p5_ifs23033.ui.viewmodels.TodoViewModel
+import androidx.compose.runtime.mutableIntStateOf // Import khusus untuk angka
+import androidx.compose.material3.RadioButton  // Pastikan RadioButton juga di-import
+import androidx.compose.foundation.layout.Row // Untuk Row
+import androidx.compose.foundation.clickable      // Untuk clickable
+import androidx.compose.material3.RadioButton  // Untuk RadioButton
+import androidx.compose.runtime.mutableIntStateOf // Untuk mutableIntStateOf
 
 @Composable
 fun TodosAddScreen(
@@ -88,6 +94,7 @@ fun TodosAddScreen(
     fun onSave(
         title: String,
         description: String,
+        urgency: Int // [TAMBAHKAN INI]
     ) {
         if(authToken.value == null){
             return
@@ -98,12 +105,14 @@ fun TodosAddScreen(
         tmpTodo = ResponseTodoData(
             title = title,
             description = description,
+            urgency = urgency // [TAMBAHKAN INI]
         )
 
         todoViewModel.postTodo(
             authToken = authToken.value!!,
             title = title,
             description = description,
+            urgency = urgency // [TAMBAHKAN INI]
         )
     }
 
@@ -170,14 +179,17 @@ fun TodosAddScreen(
 fun TodosAddUI(
     tmpTodo: ResponseTodoData?,
     onSave: (
-        String,
-        String
+        String, // Title
+        String, // Description
+        Int     // Urgency [BARU]
     ) -> Unit
 ) {
     val alertState = remember { mutableStateOf(AlertState()) }
 
     var dataTitle by remember { mutableStateOf(tmpTodo?.title ?: "") }
     var dataDescription by remember { mutableStateOf(tmpTodo?.description ?: "") }
+    // [BARU] Inisialisasi state urgensi (default 1 = Low)
+    var dataUrgency by remember { mutableIntStateOf(tmpTodo?.urgency ?: 1) }
 
     Column(
         modifier = Modifier
@@ -191,23 +203,16 @@ fun TodosAddUI(
             value = dataTitle,
             onValueChange = { dataTitle = it },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                unfocusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                focusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
-                cursorColor = MaterialTheme.colorScheme.primaryContainer,
-                unfocusedBorderColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                cursorColor = MaterialTheme.colorScheme.primary,
             ),
-            label = {
-                Text(
-                    text = "Title",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth(),
+            label = { Text(text = "Title") },
+            modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
-                imeAction = ImeAction.Done
+                imeAction = ImeAction.Next
             ),
         )
 
@@ -216,18 +221,12 @@ fun TodosAddUI(
             value = dataDescription,
             onValueChange = { dataDescription = it },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                unfocusedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                focusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
-                cursorColor = MaterialTheme.colorScheme.primaryContainer,
-                unfocusedBorderColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                cursorColor = MaterialTheme.colorScheme.primary,
             ),
-            label = {
-                Text(
-                    text = "Description",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            },
+            label = { Text(text = "Description") },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp),
@@ -239,76 +238,82 @@ fun TodosAddUI(
             minLines = 3
         )
 
-        Spacer(modifier = Modifier.height(64.dp))
+        // [BARU] Pilihan Urgensi
+        Text(
+            text = "Tingkat Urgensi",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            val urgencies = listOf("Low" to 1, "Medium" to 2, "High" to 3)
+            urgencies.forEach { (label, value) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { dataUrgency = value }
+                ) {
+                    RadioButton(
+                        selected = (dataUrgency == value),
+                        onClick = { dataUrgency = value }
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(80.dp))
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-    ) {
-        // Floating Action Button
+    Box(modifier = Modifier.fillMaxSize()) {
         FloatingActionButton(
             onClick = {
                 if(dataTitle.isEmpty()) {
-                    AlertHelper.show(
-                        alertState,
-                        AlertType.ERROR,
-                        "Judul tidak boleh kosong!"
-                    )
+                    AlertHelper.show(alertState, AlertType.ERROR, "Judul tidak boleh kosong!")
                     return@FloatingActionButton
                 }
 
                 if(dataDescription.isEmpty()) {
-                    AlertHelper.show(
-                        alertState,
-                        AlertType.ERROR,
-                        "Deskripsi tidak boleh kosong!"
-                    )
+                    AlertHelper.show(alertState, AlertType.ERROR, "Deskripsi tidak boleh kosong!")
                     return@FloatingActionButton
                 }
 
+                // Kirim 3 data ke fungsi onSave
                 onSave(
                     dataTitle,
-                    dataDescription
+                    dataDescription,
+                    dataUrgency
                 )
             },
             modifier = Modifier
-                .align(Alignment.BottomEnd) // pojok kanan bawah
-                .padding(16.dp) // jarak dari tepi
-            ,
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
         ) {
-            Icon(
-                imageVector = Icons.Default.Save,
-                contentDescription = "Simpan Data"
-            )
+            Icon(imageVector = Icons.Default.Save, contentDescription = "Simpan Data")
         }
     }
 
+    // Alert Dialog tetap sama
     if (alertState.value.isVisible) {
         AlertDialog(
-            onDismissRequest = {
-                AlertHelper.dismiss(alertState)
-            },
-            title = {
-                Text(alertState.value.type.title)
-            },
-            text = {
-                Text(alertState.value.message)
-            },
+            onDismissRequest = { AlertHelper.dismiss(alertState) },
+            title = { Text(alertState.value.type.title) },
+            text = { Text(alertState.value.message) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        AlertHelper.dismiss(alertState)
-                    }
-                ) {
+                TextButton(onClick = { AlertHelper.dismiss(alertState) }) {
                     Text("OK")
                 }
             }
         )
     }
 }
+
 
 @Preview(showBackground = true, name = "Light Mode")
 @Composable

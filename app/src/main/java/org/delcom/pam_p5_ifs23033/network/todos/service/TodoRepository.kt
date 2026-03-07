@@ -102,15 +102,9 @@ class TodoRepository(
     // TODOS
     // ----------------------------------
 
-    override suspend fun getTodos(
-        authToken: String,
-        search: String?,
-        page: Int,
-        perPage: Int,
-        filter: String?
-    ): ResponseMessage<ResponseTodos?> {
+    override suspend fun getTodos(authToken: String, search: String?, page: Int, perPage: Int, filter: String?, urgency: Int?): ResponseMessage<ResponseTodos?> {
         return SuspendHelper.safeApiCall {
-            apiService.getTodos("Bearer $authToken", search, page, perPage, filter)
+            apiService.getTodos("Bearer $authToken", search, page, perPage, filter, urgency)
         }
     }
 
@@ -168,4 +162,6 @@ class TodoRepository(
             apiService.deleteTodo("Bearer $authToken", todoId)
         }
     }
+
+
 }

@@ -70,6 +70,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.dp
+import kotlin.to
 
 @Composable
 fun TodosScreen(
@@ -83,8 +84,9 @@ fun TodosScreen(
     var isLoading by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf(TextFieldValue("")) }
 
-    // [BARU] State untuk Filter dan Scroll
+    // [BARU] State untuk Filter Urgensi dan Scroll
     var selectedFilter by remember { mutableStateOf<String?>(null) }
+    var selectedUrgency by remember { mutableStateOf<Int?>(null) } // State Urgensi
     val listState = rememberLazyListState()
 
     var todos by remember { mutableStateOf<List<ResponseTodoData>>(emptyList()) }
@@ -93,12 +95,11 @@ fun TodosScreen(
     fun fetchTodosData() {
         isLoading = true
         authToken = (uiStateAuth.auth as AuthUIState.Success).data.authToken
-        // [BARU] Gunakan resetAndGetAllTodos saat memuat awal / mencari / filter
-        todoViewModel.resetAndGetAllTodos(authToken ?: "", searchQuery.text, selectedFilter)
+        // Kirim selectedUrgency ke ViewModel
+        todoViewModel.resetAndGetAllTodos(authToken ?: "", searchQuery.text, selectedFilter, selectedUrgency)
     }
 
     LaunchedEffect(Unit) {
-        isLoading = true
         if (uiStateAuth.auth !is AuthUIState.Success) {
             RouteHelper.to(navController, ConstHelper.RouteNames.Home.path, true)
             return@LaunchedEffect
@@ -106,7 +107,7 @@ fun TodosScreen(
         fetchTodosData()
     }
 
-    // [BARU] Logika Pagination (Infinite Scroll)
+    // Logika Pagination (Infinite Scroll)
     val shouldLoadMore = remember {
         derivedStateOf {
             val layoutInfo = listState.layoutInfo
@@ -118,7 +119,7 @@ fun TodosScreen(
 
     LaunchedEffect(shouldLoadMore.value) {
         if (shouldLoadMore.value && uiStateTodo.todos !is TodosUIState.Loading) {
-            todoViewModel.getAllTodos(authToken ?: "", searchQuery.text, selectedFilter)
+            todoViewModel.getAllTodos(authToken ?: "", searchQuery.text, selectedFilter, selectedUrgency)
         }
     }
 
@@ -144,7 +145,7 @@ fun TodosScreen(
         }
     }
 
-    if (isLoading && todos.isEmpty()) { // Hanya tampilkan loading penuh jika data kosong
+    if (isLoading && todos.isEmpty()) {
         LoadingUI()
         return
     }
@@ -153,10 +154,6 @@ fun TodosScreen(
         TopAppBarMenuItem(text = "Profile", icon = Icons.Filled.Person, route = ConstHelper.RouteNames.Profile.path),
         TopAppBarMenuItem(text = "Logout", icon = Icons.AutoMirrored.Filled.Logout, route = null, onClick = { onLogout(authToken ?: "") })
     )
-
-    fun onOpen(todoId: String) {
-        RouteHelper.to(navController = navController, destination = "todos/${todoId}")
-    }
 
     Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         TopAppBarComponent(
@@ -170,27 +167,41 @@ fun TodosScreen(
             onSearchAction = { fetchTodosData() }
         )
 
-        // [BARU] Barisan Filter Chips
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val filters = listOf(null to "Semua", "complete" to "Selesai", "active" to "Belum Selesai")
-            filters.forEach { (key, label) ->
-                FilterChip(
-                    selected = selectedFilter == key,
-                    onClick = {
-                        selectedFilter = key
-                        fetchTodosData()
-                    },
-                    label = { Text(label) }
-                )
+        // Barisan Filter Chips (Status & Urgensi)
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            // Row 1: Filter Status (Sesuai kode lama Anda)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val filters = listOf(null to "Semua", "complete" to "Selesai", "active" to "Belum")
+                filters.forEach { (key, label) ->
+                    FilterChip(
+                        selected = selectedFilter == key,
+                        onClick = { selectedFilter = key; fetchTodosData() },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            // Row 2: Filter Urgensi (Fitur Baru)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val urgencies = listOf(null to "Semua", 1 to "Low", 2 to "Medium", 3 to "High")
+                urgencies.forEach { (key, label) ->
+                    FilterChip(
+                        selected = selectedUrgency == key,
+                        onClick = { selectedUrgency = key; fetchTodosData() },
+                        label = { Text(label) }
+                    )
+                }
             }
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            // [BARU] Kirim listState ke TodosUI
-            TodosUI(todos = todos, onOpen = ::onOpen, listState = listState)
+            TodosUI(todos = todos, onOpen = { id -> RouteHelper.to(navController, "todos/$id") }, listState = listState)
 
             Box(modifier = Modifier.fillMaxSize()) {
                 FloatingActionButton(
@@ -207,77 +218,26 @@ fun TodosScreen(
     }
 }
 
-// [BARU] Update fungsi TodosUI untuk menerima LazyListState
 @Composable
 fun TodosUI(
     todos: List<ResponseTodoData>,
     onOpen: (String) -> Unit,
-    listState: LazyListState // Tambahan parameter state
+    listState: LazyListState
 ) {
     LazyColumn(
-        state = listState, // Terapkan state di sini
+        state = listState,
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         items(todos) { todo ->
             TodoItemUI(todo, onOpen)
         }
-        item { Spacer(modifier = Modifier.height(80.dp)) } // Spacer agar tidak tertutup FAB
+        item { Spacer(modifier = Modifier.height(80.dp)) }
     }
 
     if (todos.isEmpty()) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            shape = MaterialTheme.shapes.medium,
-            elevation = CardDefaults.cardElevation(4.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Text(
-                text = "Tidak ada data!",
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun TodosUI(
-    todos: List<ResponseTodoData>,
-    onOpen: (String) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        items(todos) { todo ->
-            TodoItemUI(
-                todo,
-                onOpen
-            )
-        }
-    }
-
-    if (todos.isEmpty()) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            shape = MaterialTheme.shapes.medium,
-            elevation = CardDefaults.cardElevation(4.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Text(
-                text = "Tidak ada data!",
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            )
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(text = "Tidak ada data!", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -291,17 +251,14 @@ fun TodoItemUI(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .clickable {
-                onOpen(todo.id)
-            },
+            .clickable { onOpen(todo.id) },
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically // Sejajarkan isi Row
         ) {
 
             AsyncImage(
@@ -317,15 +274,34 @@ fun TodoItemUI(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-            ) {
-                Text(
-                    text = todo.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                // ROW UNTUK JUDUL DAN LABEL URGENSI
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Judul Todo
+                    Text(
+                        text = todo.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f), // Judul mengalah
+                        maxLines = 1, // Judul hanya 1 baris
+                        overflow = TextOverflow.Ellipsis // Judul dipotong jika kepanjangan
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp)) // Jarak
+
+                    // Label Urgensi Anti-Vertikal
+                    Text(
+                        text = when(todo.urgency) { 3 -> "High"; 2 -> "Med"; else -> "Low" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1, // KUNCI 1
+                        softWrap = false // KUNCI 2: Dilarang melipat ke bawah
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -338,6 +314,7 @@ fun TodoItemUI(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
+                // Tetap gunakan warna asli Anda (tertiaryContainer / secondaryContainer)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -371,7 +348,8 @@ fun PreviewTodosUI() {
 //    DelcomTheme {
 //        TodosUI(
 //            todos = DummyData.getTodosData(),
-//            onOpen = {}
+//            onOpen = {},
+//            listState = rememberLazyListState() // Tambahkan ini agar tidak error jika di-uncomment
 //        )
 //    }
 }

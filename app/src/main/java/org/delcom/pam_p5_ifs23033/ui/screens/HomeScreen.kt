@@ -58,6 +58,9 @@ import org.delcom.pam_p5_ifs23033.ui.components.StatusCard
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.ui.Alignment
+import kotlin.to
+import kotlin.toString
 
 @Composable
 fun HomeScreen(
@@ -67,7 +70,7 @@ fun HomeScreen(
 ) {
     // Ambil data dari viewmodel
     val uiStateAuth by authViewModel.uiState.collectAsState()
-    val uiStateTodo by todoViewModel.uiState.collectAsState() // Tambahkan ini
+    val uiStateTodo by todoViewModel.uiState.collectAsState()
 
     var isLoading by remember { mutableStateOf(false) }
     var isFreshToken by remember { mutableStateOf(false) }
@@ -82,7 +85,7 @@ fun HomeScreen(
         authViewModel.loadTokenFromPreferences()
     }
 
-    // [BARU] Ambil data statistik saat token tersedia
+    // Ambil data statistik saat token tersedia
     LaunchedEffect(authToken) {
         authToken?.let {
             todoViewModel.getTodoStats(it)
@@ -145,61 +148,22 @@ fun HomeScreen(
             customMenuItems = menuItems
         )
         // Content
-        Column(
-            modifier = Modifier.weight(1f).padding(16.dp)
+        Box(
+            modifier = Modifier.weight(1f)
         ) {
-            // [BARU] UI Statistik
-            Text(text = "Statistik Todo", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when (val statsState = uiStateTodo.stats) {
-                is StatsUIState.Loading -> CircularProgressIndicator()
-                is StatsUIState.Error -> Text("Gagal memuat: ${statsState.message}")
-                is StatsUIState.Success -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatusCard(
-                            title = "Total",
-                            value = statsState.data.total.toString(),
-                            icon = Icons.Default.List,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatusCard(
-                            title = "Selesai",
-                            value = statsState.data.complete.toString(),
-                            icon = Icons.Default.CheckCircle,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatusCard(
-                            title = "Belum",
-                            value = statsState.data.active.toString(),
-                            icon = Icons.Default.Info,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Panggil UI Home lama
-            HomeUI()
+            // Kita pindahkan data statistik dari state ke fungsi HomeUI
+            HomeUI(statsState = uiStateTodo.stats)
         }
         BottomNavComponent(navController = navController)
     }
 }
-@Composable
-fun HomeUI() {
-    val totalTodos = 0
-    val doneTodos = 0
-    val pendingTodos = 0
 
+// Tambahkan parameter statsState untuk menerima data dari ViewModel
+@Composable
+fun HomeUI(statsState: StatsUIState) {
     Column(
         modifier = Modifier.padding(top = 16.dp)
-    )
-    {
+    ) {
         // Header App
         Card(
             modifier = Modifier
@@ -224,34 +188,51 @@ fun HomeUI() {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Quick Status Cards
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
+        // Cek kondisi status data statistik
+        when (statsState) {
+            is StatsUIState.Loading -> {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            is StatsUIState.Error -> {
+                Text(
+                    text = "Gagal memuat: ${statsState.message}",
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    textAlign = TextAlign.Center
+                )
+            }
+            is StatsUIState.Success -> {
+                // Quick Status Cards dengan Data Asli
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    // Total Todos
+                    StatusCard(
+                        title = "Total",
+                        value = statsState.data.total.toString(),
+                        icon = Icons.AutoMirrored.Filled.List
+                    )
 
-            // Total Todos
-            StatusCard(
-                title = "Total",
-                value = totalTodos.toString(),
-                icon = Icons.AutoMirrored.Filled.List
-            )
+                    // Selesai
+                    StatusCard(
+                        title = "Selesai",
+                        value = statsState.data.complete.toString(),
+                        icon = Icons.Default.CheckCircle
+                    )
 
-            // Selesai
-            StatusCard(
-                title = "Selesai",
-                value = doneTodos.toString(),
-                icon = Icons.Default.CheckCircle
-            )
-
-            // Belum
-            StatusCard(
-                title = "Belum",
-                value = pendingTodos.toString(),
-                icon = Icons.Default.Schedule
-            )
+                    // Belum
+                    StatusCard(
+                        title = "Belum",
+                        value = statsState.data.active.toString(),
+                        icon = Icons.Default.Schedule
+                    )
+                }
+            }
         }
     }
 }
@@ -260,6 +241,6 @@ fun HomeUI() {
 @Composable
 fun PreviewHomeUI() {
     DelcomTheme {
-        HomeUI()
+        HomeUI(statsState = StatsUIState.Loading) // Isi dengan loading untuk preview
     }
 }

@@ -100,7 +100,8 @@ interface TodoApiService {
         @Query("search") search: String? = null,
         @Query("page") page: Int = 1,
         @Query("perPage") perPage: Int = 10,
-        @Query("filter") filter: String? = null
+        @Query("filter") filter: String? = null,
+        @Query("urgency") urgency: Int? = null
     ): ResponseMessage<ResponseTodos?>
 
     @GET("todos/stats")
